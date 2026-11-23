@@ -2,7 +2,7 @@
 
 ## Local setup and validation
 
-This repo uses `pnpm`, TypeScript, Effect, Turbo, and **jj**.
+This repo is a Rust workspace versioned with **jj**.
 
 Use **jj**, not git, for version-control operations. Examples:
 
@@ -16,69 +16,47 @@ jj commit -m "message" --no-pager
 Validation commands:
 
 ```txt
-pnpm install
-pnpm -s build
-pnpm -s typecheck
-pnpm -s test
+cargo build
+cargo test
+cargo clippy --all-targets
+cargo fmt -- --check
 ```
 
-Current intentional package spine:
+Workspace:
 
 ```txt
-@the-editor/kernel
-@the-editor/extensions
-@the-editor/commands
+crates/core     the-editor-core: text, selections, changes, history, motions, search
+crates/editor   the-editor: server, pane client, terminal renderer, commands, keymap, CLI
 ```
 
 ## North star
 
-The Editor is a programmable editor kernel plus packages.
+The Editor is a programmable terminal editor: one local server that owns editing, a thin pane per view that draws it, and a CLI that can run every command.
 
-The goal is not a fixed editor with a plugin API. The goal is a small local operating system for editing: a reloadable kernel, package-owned contributions, deep host modules, and an editor whose core behavior can be replaced and extended.
+The goal is not a fixed editor with a plugin API. The goal is an editor as extensible as Emacs that also works out of the gate, where every behavior is a command that keys, config, scripts, and other programs can run.
 
 The intended outcome:
 
 - extensible to the core
 - extremely fast local editing path
 - simple direct ownership
-- package-driven product behavior
-- runtime package reload
+- every command callable from the CLI and from config
+- layout owned by the terminal multiplexer (Rex, with tmux as the fallback), never by the editor
 - global/contextual/modal keymaps
-- native Tree-sitter syntax eventually
-- cross-platform desktop host eventually
-- arbitrary programmable tools, panes, workflows, and configuration-as-code
-
-The default product should eventually be just one curated package set. User config and workspace config should also be packages.
-
-## Effect guidance
-
-Before making non-trivial code changes, inspect Effect itself to match the style and structure of a serious Effect codebase.
-
-If `/tmp/effect` does not exist, clone it there:
-
-```txt
-test -d /tmp/effect || git clone https://github.com/Effect-TS/effect /tmp/effect
-```
-
-Then inspect relevant source/tests before implementing:
-
-```txt
-find /tmp/effect/packages -maxdepth 3 -type f | head
-```
-
-Use Effect for lifecycle, scoped resources, typed failures, package activation, registries, services, and background work. Do not use Effect as ceremony in tiny synchronous hot-path logic when plain TypeScript is clearer.
+- configuration-as-code
+- an embedded scripting language eventually
+- native Tree-sitter syntax and LSP eventually
 
 ## Coding guidance
 
 - Prefer small public interfaces with deep behavior behind them.
-- Prefer synchronous direct TypeScript in hot-path modules.
-- Use Effect for lifecycle, package activation, background work, scoped resources, typed errors, and services.
+- Keep `crates/core` synchronous and free of IO.
+- Add behavior as a command in the registry (`crates/editor/src/commands`), so keys, the `:` line, the config file, pickers, and the CLI all reach it.
+- Ask the multiplexer for splits and focus; the editor keeps no window layout.
+- Draw through the renderer's cell grid, so no control char from a file or a message reaches the terminal.
 - Tests should target module seams, not implementation details.
 - Do not introduce a seam unless there are real reasons for variation.
-- Keep package contributions ownership-aware so reload can cleanly remove them.
 - One kind of truth should have one owner.
-- React, when present, should render and dispatch; it should not own editor truth.
-- Electron, when present, should provide privileged OS capabilities; it should not be the editor brain.
 - Avoid pass-through abstractions, compatibility shims, fake entities, and global mutable bags.
 
 ## Hot path rule
@@ -88,7 +66,7 @@ Typing, cursor movement, selection, scrolling, and paint should stay local and s
 A keystroke should be roughly:
 
 ```txt
-keydown -> keymap command -> synchronous transaction -> paint visible rows
+key -> keymap command -> synchronous transaction -> paint changed rows
 ```
 
 Background systems may produce updates. They must not gate input.

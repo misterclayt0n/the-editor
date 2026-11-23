@@ -1,9 +1,0 @@
-{
-  "extends": "./tsconfig.base.json",
-  "files": [],
-  "references": [
-    { "path": "./packages/kernel" },
-    { "path": "./packages/extensions" },
-    { "path": "./packages/commands" }
-  ]
-}
